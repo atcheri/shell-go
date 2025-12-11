@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 )
 
 // Ensures gofmt doesn't remove the "fmt" import in stage 1 (feel free to remove this!)
@@ -18,5 +19,5 @@ func main() {
 		log.Fatalf("failed to parse the input command: %v", err)
 		os.Exit(1)
 	}
-	fmt.Printf("%s: command not found", command)
+	fmt.Printf("%s: command not found", strings.Replace(command, "\n", "", -1))
 }
