@@ -46,15 +46,9 @@ func (s Shell) findSystemCommandPath(cmdType string) (string, error) {
 	path := os.Getenv("PATH")
 	pathDirs := strings.Split(path, string(os.PathListSeparator))
 	for _, dir := range pathDirs {
-		files, _ := os.ReadDir(dir)
-		// if err != nil {
-		// 	return "", fmt.Errorf("failed to read the directory %s: %v", dir, err)
-		// }
-
-		for _, f := range files {
-			if f.Name() == cmdType {
-				return fmt.Sprintf("%s/%s", dir, f.Name()), nil
-			}
+		file := fmt.Sprintf("%s%s%s", dir, string(os.PathSeparator), cmdType)
+		if _, err := os.Stat(file); err == nil {
+			return file, nil
 		}
 	}
 
