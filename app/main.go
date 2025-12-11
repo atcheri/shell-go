@@ -28,13 +28,8 @@ func (s Shell) HandleTypeCommand(cmd string) {
 		return
 	}
 
-	path, _ := s.findSystemCommandPath(cmdType)
-	// if err != nil {
-	// 	log.Fatalf("failed to lookup the %s command: %v", cmdType, err)
-	// 	return
-	// }
-
-	if path != "" {
+	path, err := s.findSystemCommandPath(cmdType)
+	if err == nil {
 		fmt.Printf("%s is %s\n", cmdType, path)
 		return
 	}
