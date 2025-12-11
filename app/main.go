@@ -20,7 +20,7 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Printf("%s: command not found\n", strings.Replace(command, "\n", "", -1))
-		fmt.Printf("$ exit")
+		fmt.Printf("$ ")
 		os.Exit(0)
 	}
 }
