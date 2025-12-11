@@ -8,8 +8,37 @@ import (
 	"strings"
 )
 
-// Ensures gofmt doesn't remove the "fmt" import in stage 1 (feel free to remove this!)
-var _ = fmt.Print
+var (
+	echoCommand   = "echo"
+	typeCommand   = "type"
+	validCommands = []string{echoCommand, typeCommand}
+)
+
+type Shell struct{}
+
+func (s Shell) HandleEchoCommand(cmd string) {
+	fmt.Println(strings.ReplaceAll(cmd, "echo ", ""))
+}
+
+func (s Shell) HandleTypeCommand(cmd string) {
+	cmdType := strings.ReplaceAll(cmd, "type ", "")
+	if !s.IsValidCommandType(cmdType) {
+		fmt.Printf("%s: not found\n", cmdType)
+		return
+	}
+
+	fmt.Printf("%s is a shell builtin\n", cmdType)
+}
+
+func (s Shell) IsValidCommandType(cmdType string) bool {
+	for _, t := range validCommands {
+		if t == cmdType {
+			return true
+		}
+	}
+
+	return false
+}
 
 func main() {
 	for {
@@ -19,14 +48,21 @@ func main() {
 			log.Fatalf("failed to parse the input command: %v", err)
 			os.Exit(1)
 		}
+
+		shell := Shell{}
+
 		command = strings.ReplaceAll(command, "\n", "")
-		if command == "exit" {
+		switch {
+		case command == "exit":
 			os.Exit(0)
-		}
-		if strings.Contains(command, "echo") {
-			fmt.Println(strings.ReplaceAll(command, "echo ", ""))
+		case strings.HasPrefix(command, typeCommand):
+			shell.HandleTypeCommand(command)
+			continue
+		case strings.HasPrefix(command, echoCommand):
+			shell.HandleEchoCommand(command)
 			continue
 		}
+
 		fmt.Printf("%s: command not found\n", command)
 	}
 }
