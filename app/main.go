@@ -10,8 +10,9 @@ import (
 
 var (
 	echoCommand   = "echo"
+	exitCommand   = "exit"
 	typeCommand   = "type"
-	validCommands = []string{echoCommand, typeCommand}
+	validCommands = []string{echoCommand, exitCommand, typeCommand}
 )
 
 type Shell struct{}
