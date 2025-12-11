@@ -19,9 +19,13 @@ func main() {
 			log.Fatalf("failed to parse the input command: %v", err)
 			os.Exit(1)
 		}
-		command = strings.Replace(command, "\n", "", -1)
+		command = strings.ReplaceAll(command, "\n", "")
 		if command == "exit" {
 			os.Exit(0)
+		}
+		if strings.Contains(command, "echo") {
+			fmt.Println(strings.ReplaceAll(command, "echo ", ""))
+			continue
 		}
 		fmt.Printf("%s: command not found\n", command)
 	}
