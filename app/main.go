@@ -3,86 +3,86 @@ package main
 import (
 	"bufio"
 	"fmt"
-	"log"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 )
 
-var (
-	echoCommand   = "echo"
-	exitCommand   = "exit"
-	typeCommand   = "type"
-	validCommands = []string{echoCommand, exitCommand, typeCommand}
-)
-
-type Shell struct{}
-
-func (s Shell) HandleEchoCommand(cmd string) {
-	fmt.Println(strings.ReplaceAll(cmd, "echo ", ""))
-}
-
-func (s Shell) HandleTypeCommand(cmd string) {
-	cmdType := strings.ReplaceAll(cmd, "type ", "")
-	if s.IsShellBuiltinCommandType(cmdType) {
-		fmt.Printf("%s is a shell builtin\n", cmdType)
-		return
-	}
-
-	path, err := s.findSystemCommandPath(cmdType)
-	if err == nil {
-		fmt.Printf("%s is %s\n", cmdType, path)
-		return
-	}
-
-	fmt.Printf("%s: not found\n", cmdType)
-}
-
-func (s Shell) findSystemCommandPath(bin string) (string, error) {
-	paths := os.Getenv("PATH")
-	for _, path := range strings.Split(paths, string(os.PathListSeparator)) {
-		file := path + "/" + bin
-		// file := fmt.Sprintf("%s%s%s", dir, string(os.PathSeparator), bin)
-		if _, err := os.Stat(file); err == nil {
-			return file, nil
-		}
-	}
-
-	return "", fmt.Errorf("coult not find the command %s", bin)
-}
-
-func (s Shell) IsShellBuiltinCommandType(cmdType string) bool {
-	for _, t := range validCommands {
-		if t == cmdType {
-			return true
-		}
-	}
-
-	return false
-}
+var builtIns = []string{"type", "echo", "exit"}
 
 func main() {
 	for {
-		fmt.Print("$ ")
-		command, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		fmt.Fprint(os.Stdout, "$ ")
+
+		input, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil {
-			log.Fatalf("failed to parse the input command: %v", err)
+			fmt.Fprintf(os.Stderr, "%s\n", err)
 			os.Exit(1)
 		}
 
-		shell := Shell{}
+		argv := strings.Fields(input)
+		cmd := argv[0]
 
-		command = strings.ReplaceAll(command, "\n", "")
-		switch {
-		case command == "exit":
-			os.Exit(0)
-		case strings.HasPrefix(command, typeCommand):
-			shell.HandleTypeCommand(command)
-			continue
-		case strings.HasPrefix(command, echoCommand):
-			shell.HandleEchoCommand(command)
-			continue
+		switch cmd {
+		case "exit":
+			ExitCommand(argv)
+		case "echo":
+			EchoCommand(argv)
+		case "type":
+			TypeCommand(argv)
+		default:
+			fmt.Fprintf(os.Stdout, "%s: command not found\n", cmd)
 		}
-
-		fmt.Printf("%s: command not found\n", command)
 	}
+}
+
+func ExitCommand(argv []string) {
+	code := 0
+
+	if len(argv) > 1 {
+		argCode, err := strconv.Atoi(argv[1])
+		if err != nil {
+			code = argCode
+		}
+	}
+
+	os.Exit(code)
+}
+
+func EchoCommand(argv []string) {
+	output := strings.Join(argv[1:], " ")
+	fmt.Fprintf(os.Stdout, "%s\n", output)
+}
+
+func TypeCommand(argv []string) {
+	if len(argv) == 1 {
+		return
+	}
+
+	value := argv[1]
+
+	if slices.Contains(builtIns, value) {
+		fmt.Fprintf(os.Stdout, "%s is a shell builtin\n", value)
+		return
+	}
+
+	if file, exists := findBinInPath(value); exists {
+		fmt.Fprintf(os.Stdout, "%s is %s\n", value, file)
+		return
+	}
+
+	fmt.Fprintf(os.Stdout, "%s: not found\n", value)
+}
+
+func findBinInPath(bin string) (string, bool) {
+	paths := os.Getenv("PATH")
+	for _, path := range strings.Split(paths, ":") {
+		file := path + "/" + bin
+		if _, err := os.Stat(file); err == nil {
+			return file, true
+		}
+	}
+
+	return "", false
 }
