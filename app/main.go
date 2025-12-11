@@ -23,15 +23,45 @@ func (s Shell) HandleEchoCommand(cmd string) {
 
 func (s Shell) HandleTypeCommand(cmd string) {
 	cmdType := strings.ReplaceAll(cmd, "type ", "")
-	if !s.IsValidCommandType(cmdType) {
-		fmt.Printf("%s: not found\n", cmdType)
+	if s.IsShellBuiltinCommandType(cmdType) {
+		fmt.Printf("%s is a shell builtin\n", cmdType)
 		return
 	}
 
-	fmt.Printf("%s is a shell builtin\n", cmdType)
+	path, _ := s.findSystemCommandPath(cmdType)
+	// if err != nil {
+	// 	log.Fatalf("failed to lookup the %s command: %v", cmdType, err)
+	// 	return
+	// }
+
+	if path != "" {
+		fmt.Printf("%s is %s\n", cmdType, path)
+		return
+	}
+
+	fmt.Printf("%s: not found\n", cmdType)
 }
 
-func (s Shell) IsValidCommandType(cmdType string) bool {
+func (s Shell) findSystemCommandPath(cmdType string) (string, error) {
+	path := os.Getenv("PATH")
+	pathDirs := strings.Split(path, string(os.PathListSeparator))
+	for _, dir := range pathDirs {
+		files, _ := os.ReadDir(dir)
+		// if err != nil {
+		// 	return "", fmt.Errorf("failed to read the directory %s: %v", dir, err)
+		// }
+
+		for _, f := range files {
+			if f.Name() == cmdType {
+				return fmt.Sprintf("%s/%s", dir, f.Name()), nil
+			}
+		}
+	}
+
+	return "", fmt.Errorf("coult not find the command %s", cmdType)
+}
+
+func (s Shell) IsShellBuiltinCommandType(cmdType string) bool {
 	for _, t := range validCommands {
 		if t == cmdType {
 			return true
