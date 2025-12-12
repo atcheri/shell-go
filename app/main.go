@@ -41,6 +41,7 @@ func (s Shell) HandleTypeCommand(cmd string) {
 
 func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 	if _, err := s.findSystemCommandPath(bin); err != nil {
+		fmt.Printf("%s: command not found\n", bin)
 		return
 	}
 
@@ -119,6 +120,5 @@ func main() {
 			continue
 		}
 
-		fmt.Printf("%s: command not found\n", command)
 	}
 }
