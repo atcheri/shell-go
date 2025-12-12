@@ -32,6 +32,9 @@ func main() {
 		case strings.HasPrefix(command, pwdCommand):
 			shell.HandlePwdCommand()
 			continue
+		case strings.HasPrefix(command, changeDirectoryCommand):
+			shell.HandleCDCommand(command)
+			continue
 		default:
 			splits := strings.Split(command, " ")
 			if len(splits) == 0 {

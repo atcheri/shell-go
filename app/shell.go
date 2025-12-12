@@ -10,11 +10,12 @@ import (
 )
 
 var (
-	echoCommand   = "echo"
-	exitCommand   = "exit"
-	pwdCommand    = "pwd"
-	typeCommand   = "type"
-	validCommands = []string{echoCommand, exitCommand, pwdCommand, typeCommand}
+	changeDirectoryCommand = "cd"
+	echoCommand            = "echo"
+	exitCommand            = "exit"
+	pwdCommand             = "pwd"
+	typeCommand            = "type"
+	validCommands          = []string{changeDirectoryCommand, echoCommand, exitCommand, pwdCommand, typeCommand}
 )
 
 type Shell struct{}
@@ -68,11 +69,30 @@ func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 
 }
 
+func (s Shell) HandleCDCommand(cmd string) {
+	path := strings.ReplaceAll(cmd, "cd ", "")
+	info, err := os.Stat(path)
+	if err != nil {
+		fmt.Printf("cd: %s: No such File or directory\n", path)
+		return
+	}
+
+	if !info.IsDir() {
+		fmt.Printf("cd: %s: Not a directory\n", path)
+		return
+	}
+
+	err = os.Chdir(path)
+	if err != nil {
+		log.Fatalf("failed to change directory: %v", err)
+		return
+	}
+}
+
 func (s Shell) findSystemCommandPath(bin string) (string, error) {
 	paths := os.Getenv("PATH")
 	for _, path := range strings.Split(paths, string(os.PathListSeparator)) {
 		file := path + "/" + bin
-		// file := fmt.Sprintf("%s%s%s", dir, string(os.PathSeparator), bin)
 		info, err := os.Stat(file)
 		if err == nil {
 			if info.Mode().Perm()&0111 == 0 {
