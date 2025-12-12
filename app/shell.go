@@ -71,6 +71,16 @@ func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 
 func (s Shell) HandleCDCommand(cmd string) {
 	path := strings.ReplaceAll(cmd, "cd ", "")
+
+	if path == "~" {
+		home := os.Getenv("HOME")
+		err := os.Chdir(home)
+		if err != nil {
+			log.Fatalf("failed to change to HOME directory: %v", err)
+		}
+		return
+	}
+
 	info, err := os.Stat(path)
 	if err != nil {
 		fmt.Printf("cd: %s: No such file or directory\n", path)
