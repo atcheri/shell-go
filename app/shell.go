@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -26,15 +27,11 @@ func (s Shell) HandleEchoCommand(cmd string) {
 		args = args[1:]
 	}
 
-	echoArgs, outputFile := s.extractRedirection(args)
-	output := strings.Join(echoArgs, " ")
+	echoArgs, outputWriter, _, cleanup := s.extractRedirections(args)
+	defer cleanup()
 
-	if outputFile != "" {
-		s.writeToFile(outputFile, []byte(output+"\n"))
-		return
-	}
-
-	fmt.Println(output)
+	output := strings.Join(echoArgs, " ") + "\n"
+	fmt.Fprint(outputWriter, output)
 }
 
 func (s Shell) HandleTypeCommand(cmd string) {
@@ -68,24 +65,18 @@ func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 		return
 	}
 
-	cmdArgs, outputFile := s.extractRedirection(args)
+	cmdArgs, outputWriter, errorWriter, cleanup := s.extractRedirections(args)
+	defer cleanup()
+
 	cmd := exec.Command(bin, cmdArgs...)
 	if errors.Is(cmd.Err, exec.ErrDot) {
 		cmd.Err = nil
 	}
 
-	if outputFile != "" {
-		s.runCommandWithRedirection(cmd, outputFile)
-		return
-	}
+	cmd.Stdout = outputWriter
+	cmd.Stderr = errorWriter
 
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s", output)
-		return
-	}
-
-	fmt.Printf("%s", output)
+	_ = cmd.Run()
 }
 
 func (s Shell) HandleCDCommand(cmd string) {
@@ -212,46 +203,48 @@ func (s Shell) ParseCommandArgs(input string) []string {
 	return args
 }
 
-func (s Shell) extractRedirection(args []string) ([]string, string) {
-	var outputFile string
-	var filteredArgs []string
+func (s Shell) extractRedirections(args []string) ([]string, io.Writer, io.Writer, func()) {
+	var outputWriter io.Writer = os.Stdout
+	var errorWriter io.Writer = os.Stderr
+	filteredArgs := make([]string, 0)
+	var filesToClose []*os.File
+	var redirectionFound bool
 
 	for i := 0; i < len(args); i++ {
 		if args[i] == ">" || args[i] == "1>" {
 			if i+1 < len(args) {
-				outputFile = args[i+1]
+				file, err := os.Create(args[i+1])
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "error creating file: %v\n", err)
+				} else {
+					outputWriter = file
+					filesToClose = append(filesToClose, file)
+					redirectionFound = true
+				}
 				i++
 			}
-		} else if outputFile == "" {
+		} else if args[i] == "2>" {
+			if i+1 < len(args) {
+				file, err := os.Create(args[i+1])
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "error creating file: %v\n", err)
+				} else {
+					errorWriter = file
+					filesToClose = append(filesToClose, file)
+					redirectionFound = true
+				}
+				i++
+			}
+		} else if !redirectionFound {
 			filteredArgs = append(filteredArgs, args[i])
 		}
 	}
 
-	return filteredArgs, outputFile
-}
-
-func (s Shell) writeToFile(filename string, content []byte) bool {
-	err := os.WriteFile(filename, content, 0644)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error writing to file: %v\n", err)
-		return false
+	cleanup := func() {
+		for _, file := range filesToClose {
+			file.Close()
+		}
 	}
 
-	return true
-}
-
-func (s Shell) runCommandWithRedirection(cmd *exec.Cmd, outputFile string) bool {
-	file, err := os.Create(outputFile)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error creating file: %v\n", err)
-		return false
-	}
-
-	defer file.Close()
-
-	cmd.Stdout = file
-	cmd.Stderr = os.Stderr
-
-	err = cmd.Run()
-	return err == nil
+	return filteredArgs, outputWriter, errorWriter, cleanup
 }
