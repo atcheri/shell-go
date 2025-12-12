@@ -142,14 +142,30 @@ func (s Shell) ParseCommandArgs(input string) []string {
 	for i := 0; i < len(runes); i++ {
 		char := runes[i]
 
-		// Handle backslash escaping outside quotes
-		if char == '\\' && !inQuote {
-			// Skip the backslash and take the next character literally
-			if i+1 < len(runes) {
-				i++
-				current.WriteRune(runes[i])
+		// Handle backslash escaping
+		if char == '\\' {
+			if !inQuote {
+				// Outside quotes: backslash escapes any character
+				if i+1 < len(runes) {
+					i++
+					current.WriteRune(runes[i])
+				}
+				continue
+			} else if quoteChar == '"' {
+				// Inside double quotes: backslash only escapes specific characters
+				if i+1 < len(runes) {
+					nextChar := runes[i+1]
+					// Only escape: " \ $ ` and newline
+					if nextChar == '"' || nextChar == '\\' || nextChar == '$' || nextChar == '`' || nextChar == '\n' {
+						i++
+						current.WriteRune(nextChar)
+						continue
+					}
+				}
+				// For other characters, treat backslash literally
+				current.WriteRune(char)
+				continue
 			}
-			continue
 		}
 
 		switch char {
