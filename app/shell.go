@@ -66,13 +66,13 @@ func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 		cmd.Err = nil
 	}
 
-	output, err := cmd.Output()
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		log.Fatalf("failed to run the command: %v", err)
+		fmt.Fprintf(os.Stderr, "%s", output)
 		return
 	}
-	fmt.Printf("%s", output)
 
+	fmt.Printf("%s", output)
 }
 
 func (s Shell) HandleCDCommand(cmd string) {
@@ -131,4 +131,41 @@ func (s Shell) IsShellBuiltinCommandType(cmdType string) bool {
 	}
 
 	return false
+}
+
+func (s Shell) ParseCommandArgs(input string) []string {
+	var args []string
+	var current strings.Builder
+	inQuote := false
+	var quoteChar rune
+
+	for i, char := range input {
+		switch char {
+		case '\'', '"':
+			if !inQuote {
+				inQuote = true
+				quoteChar = char
+			} else if char == quoteChar {
+				inQuote = false
+				quoteChar = 0
+			} else {
+				current.WriteRune(char)
+			}
+		case ' ', '\t':
+			if inQuote {
+				current.WriteRune(char)
+			} else if current.Len() > 0 {
+				args = append(args, current.String())
+				current.Reset()
+			}
+		default:
+			current.WriteRune(char)
+		}
+
+		if i == len(input)-1 && current.Len() > 0 {
+			args = append(args, current.String())
+		}
+	}
+
+	return args
 }

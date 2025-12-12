@@ -36,7 +36,7 @@ func main() {
 			shell.HandleCDCommand(command)
 			continue
 		default:
-			splits := strings.Split(command, " ")
+			splits := shell.ParseCommandArgs(command)
 			if len(splits) == 0 {
 				return
 			}
