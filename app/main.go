@@ -13,8 +13,9 @@ import (
 var (
 	echoCommand   = "echo"
 	exitCommand   = "exit"
+	pwdCommand    = "pwd"
 	typeCommand   = "type"
-	validCommands = []string{echoCommand, exitCommand, typeCommand}
+	validCommands = []string{echoCommand, exitCommand, pwdCommand, typeCommand}
 )
 
 type Shell struct{}
@@ -37,6 +38,15 @@ func (s Shell) HandleTypeCommand(cmd string) {
 	}
 
 	fmt.Printf("%s: not found\n", cmdType)
+}
+
+func (s Shell) HandlePwdCommand() {
+	dir, err := os.Getwd()
+	if err != nil {
+		log.Fatalf("failed to get current working directory: %v", err)
+		return
+	}
+	fmt.Println(dir)
 }
 
 func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
