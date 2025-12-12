@@ -21,13 +21,12 @@ var (
 type Shell struct{}
 
 func (s Shell) HandleEchoCommand(cmd string) {
-	text := strings.ReplaceAll(cmd, "echo ", "")
-	if strings.Contains(text, "'") {
-		fmt.Println(strings.ReplaceAll(text, "'", ""))
-		return
+	args := s.ParseCommandArgs(cmd)
+	if len(args) > 0 && args[0] == "echo" {
+		args = args[1:]
 	}
 
-	fmt.Println(strings.Join(strings.Fields(text), " "))
+	fmt.Println(strings.Join(args, " "))
 }
 
 func (s Shell) HandleTypeCommand(cmd string) {
@@ -139,32 +138,46 @@ func (s Shell) ParseCommandArgs(input string) []string {
 	inQuote := false
 	var quoteChar rune
 
-	for i, char := range input {
+	runes := []rune(input)
+	for i := 0; i < len(runes); i++ {
+		char := runes[i]
+
 		switch char {
 		case '\'', '"':
 			if !inQuote {
+				// Starting a quote
 				inQuote = true
 				quoteChar = char
 			} else if char == quoteChar {
+				// Ending the current quote
 				inQuote = false
 				quoteChar = 0
+
+				// Check if next non-whitespace character is a quote for concatenation
+				// Only apply concatenation for double quotes
+				// For now, we just close the quote and continue
 			} else {
+				// Different quote inside current quote - treat as literal
 				current.WriteRune(char)
 			}
 		case ' ', '\t':
 			if inQuote {
+				// Preserve whitespace inside quotes
 				current.WriteRune(char)
 			} else if current.Len() > 0 {
+				// Outside quotes, whitespace terminates argument
 				args = append(args, current.String())
 				current.Reset()
 			}
+			// Else: consecutive whitespace outside quotes - skip
 		default:
 			current.WriteRune(char)
 		}
+	}
 
-		if i == len(input)-1 && current.Len() > 0 {
-			args = append(args, current.String())
-		}
+	// Add final argument if any
+	if current.Len() > 0 {
+		args = append(args, current.String())
 	}
 
 	return args
