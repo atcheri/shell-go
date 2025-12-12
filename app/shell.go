@@ -203,6 +203,14 @@ func (s Shell) ParseCommandArgs(input string) []string {
 	return args
 }
 
+func (s Shell) openRedirectionFile(filename string, append bool) (*os.File, error) {
+	if append {
+		return os.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	}
+
+	return os.Create(filename)
+}
+
 func (s Shell) extractRedirections(args []string) ([]string, io.Writer, io.Writer, func()) {
 	var outputWriter io.Writer = os.Stdout
 	var errorWriter io.Writer = os.Stderr
@@ -211,11 +219,15 @@ func (s Shell) extractRedirections(args []string) ([]string, io.Writer, io.Write
 	var redirectionFound bool
 
 	for i := 0; i < len(args); i++ {
-		if args[i] == ">" || args[i] == "1>" {
+		operator := args[i]
+
+		switch operator {
+		case ">", "1>", ">>", "1>>":
 			if i+1 < len(args) {
-				file, err := os.Create(args[i+1])
+				appendMode := operator == ">>" || operator == "1>>"
+				file, err := s.openRedirectionFile(args[i+1], appendMode)
 				if err != nil {
-					fmt.Fprintf(os.Stderr, "error creating file: %v\n", err)
+					fmt.Fprintf(os.Stderr, "error opening file: %v\n", err)
 				} else {
 					outputWriter = file
 					filesToClose = append(filesToClose, file)
@@ -223,11 +235,12 @@ func (s Shell) extractRedirections(args []string) ([]string, io.Writer, io.Write
 				}
 				i++
 			}
-		} else if args[i] == "2>" {
+		case "2>", "2>>":
 			if i+1 < len(args) {
-				file, err := os.Create(args[i+1])
+				appendMode := operator == "2>>"
+				file, err := s.openRedirectionFile(args[i+1], appendMode)
 				if err != nil {
-					fmt.Fprintf(os.Stderr, "error creating file: %v\n", err)
+					fmt.Fprintf(os.Stderr, "error opening file: %v\n", err)
 				} else {
 					errorWriter = file
 					filesToClose = append(filesToClose, file)
@@ -235,8 +248,10 @@ func (s Shell) extractRedirections(args []string) ([]string, io.Writer, io.Write
 				}
 				i++
 			}
-		} else if !redirectionFound {
-			filteredArgs = append(filteredArgs, args[i])
+		default:
+			if !redirectionFound {
+				filteredArgs = append(filteredArgs, args[i])
+			}
 		}
 	}
 
