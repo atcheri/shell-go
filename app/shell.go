@@ -22,7 +22,12 @@ type Shell struct{}
 
 func (s Shell) HandleEchoCommand(cmd string) {
 	text := strings.ReplaceAll(cmd, "echo ", "")
-	fmt.Println(strings.ReplaceAll(text, "'", ""))
+	if strings.Contains(text, "'") {
+		fmt.Println(strings.ReplaceAll(text, "'", ""))
+		return
+	}
+
+	fmt.Println(strings.Join(strings.Fields(text), " "))
 }
 
 func (s Shell) HandleTypeCommand(cmd string) {
