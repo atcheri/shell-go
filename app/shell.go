@@ -142,40 +142,39 @@ func (s Shell) ParseCommandArgs(input string) []string {
 	for i := 0; i < len(runes); i++ {
 		char := runes[i]
 
+		// Handle backslash escaping outside quotes
+		if char == '\\' && !inQuote {
+			// Skip the backslash and take the next character literally
+			if i+1 < len(runes) {
+				i++
+				current.WriteRune(runes[i])
+			}
+			continue
+		}
+
 		switch char {
 		case '\'', '"':
 			if !inQuote {
-				// Starting a quote
 				inQuote = true
 				quoteChar = char
 			} else if char == quoteChar {
-				// Ending the current quote
 				inQuote = false
 				quoteChar = 0
-
-				// Check if next non-whitespace character is a quote for concatenation
-				// Only apply concatenation for double quotes
-				// For now, we just close the quote and continue
 			} else {
-				// Different quote inside current quote - treat as literal
 				current.WriteRune(char)
 			}
 		case ' ', '\t':
 			if inQuote {
-				// Preserve whitespace inside quotes
 				current.WriteRune(char)
 			} else if current.Len() > 0 {
-				// Outside quotes, whitespace terminates argument
 				args = append(args, current.String())
 				current.Reset()
 			}
-			// Else: consecutive whitespace outside quotes - skip
 		default:
 			current.WriteRune(char)
 		}
 	}
 
-	// Add final argument if any
 	if current.Len() > 0 {
 		args = append(args, current.String())
 	}
