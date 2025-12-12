@@ -41,7 +41,6 @@ func (s Shell) HandleTypeCommand(cmd string) {
 
 func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 	if _, err := s.findSystemCommandPath(bin); err != nil {
-		log.Fatal("could not find the external command")
 		return
 	}
 
