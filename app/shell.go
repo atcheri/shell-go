@@ -21,7 +21,8 @@ var (
 type Shell struct{}
 
 func (s Shell) HandleEchoCommand(cmd string) {
-	fmt.Println(strings.ReplaceAll(cmd, "echo ", ""))
+	text := strings.ReplaceAll(cmd, "echo ", "")
+	fmt.Println(strings.ReplaceAll(text, "'", ""))
 }
 
 func (s Shell) HandleTypeCommand(cmd string) {
