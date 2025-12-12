@@ -26,7 +26,15 @@ func (s Shell) HandleEchoCommand(cmd string) {
 		args = args[1:]
 	}
 
-	fmt.Println(strings.Join(args, " "))
+	echoArgs, outputFile := s.extractRedirection(args)
+	output := strings.Join(echoArgs, " ")
+
+	if outputFile != "" {
+		s.writeToFile(outputFile, []byte(output+"\n"))
+		return
+	}
+
+	fmt.Println(output)
 }
 
 func (s Shell) HandleTypeCommand(cmd string) {
@@ -60,9 +68,15 @@ func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 		return
 	}
 
-	cmd := exec.Command(bin, args...)
+	cmdArgs, outputFile := s.extractRedirection(args)
+	cmd := exec.Command(bin, cmdArgs...)
 	if errors.Is(cmd.Err, exec.ErrDot) {
 		cmd.Err = nil
+	}
+
+	if outputFile != "" {
+		s.runCommandWithRedirection(cmd, outputFile)
+		return
 	}
 
 	output, err := cmd.CombinedOutput()
@@ -196,4 +210,48 @@ func (s Shell) ParseCommandArgs(input string) []string {
 	}
 
 	return args
+}
+
+func (s Shell) extractRedirection(args []string) ([]string, string) {
+	var outputFile string
+	var filteredArgs []string
+
+	for i := 0; i < len(args); i++ {
+		if args[i] == ">" || args[i] == "1>" {
+			if i+1 < len(args) {
+				outputFile = args[i+1]
+				i++
+			}
+		} else if outputFile == "" {
+			filteredArgs = append(filteredArgs, args[i])
+		}
+	}
+
+	return filteredArgs, outputFile
+}
+
+func (s Shell) writeToFile(filename string, content []byte) bool {
+	err := os.WriteFile(filename, content, 0644)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error writing to file: %v\n", err)
+		return false
+	}
+
+	return true
+}
+
+func (s Shell) runCommandWithRedirection(cmd *exec.Cmd, outputFile string) bool {
+	file, err := os.Create(outputFile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error creating file: %v\n", err)
+		return false
+	}
+
+	defer file.Close()
+
+	cmd.Stdout = file
+	cmd.Stderr = os.Stderr
+
+	err = cmd.Run()
+	return err == nil
 }
