@@ -2,9 +2,11 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"strings"
 )
 
@@ -35,6 +37,26 @@ func (s Shell) HandleTypeCommand(cmd string) {
 	}
 
 	fmt.Printf("%s: not found\n", cmdType)
+}
+
+func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
+	if _, err := s.findSystemCommandPath(bin); err != nil {
+		log.Fatal("could not find the external command")
+		return
+	}
+
+	cmd := exec.Command(bin, args...)
+	if errors.Is(cmd.Err, exec.ErrDot) {
+		cmd.Err = nil
+	}
+
+	output, err := cmd.Output()
+	if err != nil {
+		log.Fatalf("failed to run the command: %v", err)
+		return
+	}
+	fmt.Printf("%s", output)
+
 }
 
 func (s Shell) findSystemCommandPath(bin string) (string, error) {
@@ -86,6 +108,15 @@ func main() {
 			continue
 		case strings.HasPrefix(command, echoCommand):
 			shell.HandleEchoCommand(command)
+			continue
+		default:
+			splits := strings.Split(command, " ")
+			if len(splits) == 0 {
+				return
+			}
+			bin := splits[0]
+			args := splits[1:]
+			shell.HandleExecuteWithArgs(bin, args...)
 			continue
 		}
 
