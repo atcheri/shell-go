@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/chzyer/readline"
 )
 
 var (
@@ -19,7 +21,21 @@ var (
 	validCommands          = []string{changeDirectoryCommand, echoCommand, exitCommand, pwdCommand, typeCommand}
 )
 
-type Shell struct{}
+type Shell struct {
+	completer *readline.PrefixCompleter
+}
+
+func NewShell() *Shell {
+	completer := readline.NewPrefixCompleter(
+		readline.PcItem("echo"),
+		readline.PcItem("exit"),
+		readline.PcItem("type"),
+	)
+
+	return &Shell{
+		completer,
+	}
+}
 
 func (s Shell) HandleEchoCommand(cmd string) {
 	args := s.ParseCommandArgs(cmd)

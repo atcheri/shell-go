@@ -1,50 +1,57 @@
 package main
 
 import (
-	"bufio"
-	"fmt"
 	"log"
 	"os"
 	"strings"
+
+	"github.com/chzyer/readline"
 )
 
 func main() {
+	shell := NewShell()
+
+	rl, err := readline.NewEx(&readline.Config{
+		Prompt:       "$ ",
+		HistoryFile:  "/tmp/shell-go.history",
+		AutoComplete: shell.completer,
+	})
+	if err != nil {
+		log.Fatalf("failed to create readline: %v", err)
+	}
+	defer rl.Close()
+
 	for {
-		fmt.Print("$ ")
-		command, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		command, err := rl.Readline()
 		if err != nil {
-			log.Fatalf("failed to parse the input command: %v", err)
-			os.Exit(1)
+			// EOF (Ctrl+D) or error
+			break
 		}
 
-		shell := Shell{}
+		command = strings.TrimSpace(command)
+		if command == "" {
+			continue
+		}
 
-		command = strings.ReplaceAll(command, "\n", "")
 		switch {
 		case command == "exit":
 			os.Exit(0)
 		case strings.HasPrefix(command, typeCommand):
 			shell.HandleTypeCommand(command)
-			continue
 		case strings.HasPrefix(command, echoCommand):
 			shell.HandleEchoCommand(command)
-			continue
 		case strings.HasPrefix(command, pwdCommand):
 			shell.HandlePwdCommand()
-			continue
 		case strings.HasPrefix(command, changeDirectoryCommand):
 			shell.HandleCDCommand(command)
-			continue
 		default:
 			splits := shell.ParseCommandArgs(command)
 			if len(splits) == 0 {
-				return
+				continue
 			}
 			bin := splits[0]
 			args := splits[1:]
 			shell.HandleExecuteWithArgs(bin, args...)
-			continue
 		}
-
 	}
 }
