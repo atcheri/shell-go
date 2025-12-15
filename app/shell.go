@@ -338,13 +338,8 @@ func (s Shell) builtinPwd(stdout io.Writer) error {
 }
 
 func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
-	printHistory := func(filePath string, limit int) error {
-		content, err := os.ReadFile(filePath)
-		if err != nil {
-			return err
-		}
-
-		lines := strings.Split(strings.TrimSpace(string(content)), "\n")
+	printHistory := func(limit int) error {
+		lines := s.sessionCommands
 
 		startIdx := 0
 		if limit > 0 && limit < len(lines) {
@@ -381,12 +376,14 @@ func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 	}
 
 	if len(args) >= 2 && args[0] == "-w" {
-		content, err := os.ReadFile(s.historyFile)
-		if err != nil {
-			return err
+		targetFile := args[1]
+
+		if len(s.sessionCommands) == 0 {
+			return nil
 		}
 
-		err = os.WriteFile(args[1], content, 0644)
+		content := strings.Join(s.sessionCommands, "\n") + "\n"
+		err := os.WriteFile(targetFile, []byte(content), 0644)
 		if err != nil {
 			return err
 		}
@@ -425,16 +422,12 @@ func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 		return nil
 	}
 
-	if s.historyFile == "" {
-		return nil
-	}
-
 	var limit int
 	if len(args) > 0 {
 		fmt.Sscanf(args[0], "%d", &limit)
 	}
 
-	return printHistory(s.historyFile, limit)
+	return printHistory(limit)
 }
 
 func (s *Shell) executeBuiltin(bin string, args []string, stdout io.Writer) error {
