@@ -380,6 +380,43 @@ func (s Shell) builtinHistory(args []string, stdout io.Writer) error {
 		return nil
 	}
 
+	if len(args) >= 2 && args[0] == "-a" {
+		targetFile := args[1]
+
+		existingContent, err := os.ReadFile(targetFile)
+		existingLines := 0
+		if err == nil {
+			existingLines = len(strings.Split(strings.TrimSpace(string(existingContent)), "\n"))
+			if len(strings.TrimSpace(string(existingContent))) == 0 {
+				existingLines = 0
+			}
+		}
+
+		currentContent, err := os.ReadFile(s.historyFile)
+		if err != nil {
+			return err
+		}
+
+		currentLines := strings.Split(strings.TrimSpace(string(currentContent)), "\n")
+
+		if len(currentLines) > existingLines {
+			newLines := currentLines[existingLines:]
+			newContent := strings.Join(newLines, "\n") + "\n"
+
+			f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+
+			if _, err := f.WriteString(newContent); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
 	if s.historyFile == "" {
 		return nil
 	}
