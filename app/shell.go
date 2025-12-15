@@ -87,7 +87,7 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 
 	if !hasBuiltinMatches && !hasExecutableMatches {
 		fmt.Print("\x07")
-		return builtinMatches, builtinLength
+		return nil, 0
 	}
 
 	if hasBuiltinMatches {
@@ -113,15 +113,7 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 		return suggestions, len(lineStr)
 	}
 
-	var allCompletions [][]rune
-	allCompletions = append(allCompletions, builtinMatches...)
-
-	for _, executable := range executableMatches {
-		completion := executable[len(lineStr):]
-		allCompletions = append(allCompletions, []rune(completion))
-	}
-
-	return allCompletions, len(lineStr)
+	return nil, 0
 }
 
 func NewShell() *Shell {
