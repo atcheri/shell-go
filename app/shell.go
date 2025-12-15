@@ -18,9 +18,10 @@ var (
 	changeDirectoryCommand = "cd"
 	echoCommand            = "echo"
 	exitCommand            = "exit"
+	historyCommand         = "history"
 	pwdCommand             = "pwd"
 	typeCommand            = "type"
-	validCommands          = []string{changeDirectoryCommand, echoCommand, exitCommand, pwdCommand, typeCommand}
+	validCommands          = []string{changeDirectoryCommand, echoCommand, exitCommand, historyCommand, pwdCommand, typeCommand}
 )
 
 type Shell struct {
