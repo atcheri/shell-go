@@ -348,7 +348,12 @@ func (s Shell) builtinHistory(args []string, stdout io.Writer) error {
 	}
 
 	if len(args) >= 2 && args[0] == "-r" {
-		return printHistory(args[1], 0)
+		_, err := os.ReadFile(args[1])
+		if err != nil {
+			return err
+		}
+
+		s.historyFile = args[1]
 	}
 
 	if s.historyFile == "" {
