@@ -25,29 +25,119 @@ type Shell struct {
 	completer readline.AutoCompleter
 }
 
-// BellCompleter wraps PrefixCompleter and adds bell sound for no matches
-type BellCompleter struct {
+type ShellCompleter struct {
 	prefixCompleter *readline.PrefixCompleter
+	executables     []string
 }
 
-func (b *BellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
-	newLine, length = b.prefixCompleter.Do(line, pos)
-	if len(newLine) == 0 && length == 0 {
-		fmt.Print("\x07") // Bell character
+func getExecutablesFromPath() []string {
+	var executables []string
+	seen := make(map[string]bool)
+
+	pathEnv := os.Getenv("PATH")
+	paths := strings.Split(pathEnv, string(os.PathListSeparator))
+
+	for _, dir := range paths {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+
+			name := entry.Name()
+			if seen[name] {
+				continue
+			}
+
+			// Check if file is executable
+			fullPath := dir + "/" + name
+			info, err := os.Stat(fullPath)
+			if err != nil {
+				continue
+			}
+
+			if info.Mode().Perm()&0111 != 0 {
+				executables = append(executables, name)
+				seen[name] = true
+			}
+		}
 	}
 
-	return newLine, length
+	return executables
+}
+
+func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
+	lineStr := string(line[:pos])
+
+	builtinMatches, builtinLength := b.prefixCompleter.Do(line, pos)
+
+	var executableMatches []string
+	for _, executable := range b.executables {
+		if strings.HasPrefix(executable, lineStr) {
+			executableMatches = append(executableMatches, executable)
+		}
+	}
+
+	hasBuiltinMatches := len(builtinMatches) > 0
+	hasExecutableMatches := len(executableMatches) > 0
+
+	if !hasBuiltinMatches && !hasExecutableMatches {
+		fmt.Print("\x07")
+		return builtinMatches, builtinLength
+	}
+
+	if hasBuiltinMatches && !hasExecutableMatches {
+		if len(builtinMatches) == 1 {
+			completion := string(builtinMatches[0]) + " "
+			return [][]rune{[]rune(completion)}, builtinLength
+		}
+
+		return builtinMatches, builtinLength
+	}
+
+	if !hasBuiltinMatches && hasExecutableMatches {
+		if len(executableMatches) == 1 {
+			completion := executableMatches[0][len(lineStr):] + " "
+			return [][]rune{[]rune(completion)}, len(lineStr)
+		}
+
+		suggestions := make([][]rune, len(executableMatches))
+		for i, match := range executableMatches {
+			completion := match[len(lineStr):]
+			suggestions[i] = []rune(completion)
+		}
+		return suggestions, len(lineStr)
+	}
+
+	var allCompletions [][]rune
+	allCompletions = append(allCompletions, builtinMatches...)
+
+	for _, executable := range executableMatches {
+		completion := executable[len(lineStr):]
+		allCompletions = append(allCompletions, []rune(completion))
+	}
+
+	return allCompletions, len(lineStr)
 }
 
 func NewShell() *Shell {
 	prefixCompleter := readline.NewPrefixCompleter(
-		readline.PcItem("echo"),
-		readline.PcItem("exit"),
-		readline.PcItem("type"),
+		readline.PcItem(echoCommand),
+		readline.PcItem(exitCommand),
+		readline.PcItem(typeCommand),
+		readline.PcItem(pwdCommand),
+		readline.PcItem(changeDirectoryCommand),
 	)
 
-	completer := &BellCompleter{
+	executables := getExecutablesFromPath()
+
+	completer := &ShellCompleter{
 		prefixCompleter: prefixCompleter,
+		executables:     executables,
 	}
 
 	return &Shell{
