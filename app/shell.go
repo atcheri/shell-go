@@ -22,18 +22,36 @@ var (
 )
 
 type Shell struct {
-	completer *readline.PrefixCompleter
+	completer readline.AutoCompleter
+}
+
+// BellCompleter wraps PrefixCompleter and adds bell sound for no matches
+type BellCompleter struct {
+	prefixCompleter *readline.PrefixCompleter
+}
+
+func (b *BellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
+	newLine, length = b.prefixCompleter.Do(line, pos)
+	if len(newLine) == 0 && length == 0 {
+		fmt.Print("\x07") // Bell character
+	}
+
+	return newLine, length
 }
 
 func NewShell() *Shell {
-	completer := readline.NewPrefixCompleter(
+	prefixCompleter := readline.NewPrefixCompleter(
 		readline.PcItem("echo"),
 		readline.PcItem("exit"),
 		readline.PcItem("type"),
 	)
 
+	completer := &BellCompleter{
+		prefixCompleter: prefixCompleter,
+	}
+
 	return &Shell{
-		completer,
+		completer: completer,
 	}
 }
 
