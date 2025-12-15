@@ -10,6 +10,9 @@ import (
 
 func main() {
 	historyFile := os.Getenv("HISTFILE")
+	if historyFile == "" {
+		historyFile = "/tmp/.shell-go-history"
+	}
 
 	shell := NewShell(os.Stdout, historyFile)
 
