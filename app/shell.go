@@ -26,10 +26,13 @@ var (
 )
 
 type Shell struct {
-	completer        readline.AutoCompleter
-	writer           io.Writer
-	historyFile      string
-	lastAppendedLine int
+	completer           readline.AutoCompleter
+	writer              io.Writer
+	historyFile         string
+	lastAppendedLine    int
+	readline            *readline.Instance
+	sessionCommands     []string
+	sessionCommandCount int
 }
 
 type ShellCompleter struct {
@@ -145,6 +148,15 @@ func NewShell(writer io.Writer, historyFile string) *Shell {
 	}
 
 	return shell
+}
+
+func (s *Shell) SetReadline(rl *readline.Instance) {
+	s.readline = rl
+}
+
+func (s *Shell) TrackCommand(command string) {
+	s.sessionCommands = append(s.sessionCommands, command)
+	s.sessionCommandCount++
 }
 
 func (s *Shell) HandlePipeline(commandLine string) {
@@ -392,22 +404,9 @@ func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 			return nil
 		}
 
-		currentContent, err := os.ReadFile(s.historyFile)
-		if err != nil {
-			return err
-		}
-
-		lines := strings.Split(strings.TrimSpace(string(currentContent)), "\n")
-		if len(strings.TrimSpace(string(currentContent))) == 0 {
-			return nil
-		}
-
-		currentCommand := "history -a " + targetFile
-		allLines := append(lines, currentCommand)
-
-		if len(allLines) > s.lastAppendedLine {
-			newLines := allLines[s.lastAppendedLine:]
-			newContent := strings.Join(newLines, "\n") + "\n"
+		if s.sessionCommandCount > s.lastAppendedLine {
+			newCommands := s.sessionCommands[s.lastAppendedLine:]
+			newContent := strings.Join(newCommands, "\n") + "\n"
 
 			f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 			if err != nil {
@@ -420,7 +419,7 @@ func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 				return err
 			}
 
-			s.lastAppendedLine = len(allLines)
+			s.lastAppendedLine = s.sessionCommandCount
 		}
 
 		return nil

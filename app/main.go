@@ -27,6 +27,8 @@ func main() {
 	}
 	defer rl.Close()
 
+	shell.SetReadline(rl)
+
 	for {
 		command, err := rl.Readline()
 		if err != nil {
@@ -38,6 +40,8 @@ func main() {
 		if command == "" {
 			continue
 		}
+
+		shell.TrackCommand(command)
 
 		if command == exitCommand {
 			os.Exit(0)
