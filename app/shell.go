@@ -147,7 +147,7 @@ func NewShell(writer io.Writer, historyFile string) *Shell {
 	return shell
 }
 
-func (s Shell) HandlePipeline(commandLine string) {
+func (s *Shell) HandlePipeline(commandLine string) {
 	commands := strings.Split(commandLine, "|")
 	for i := range commands {
 		commands[i] = strings.TrimSpace(commands[i])
@@ -325,7 +325,7 @@ func (s Shell) builtinPwd(stdout io.Writer) error {
 	return nil
 }
 
-func (s Shell) builtinHistory(args []string, stdout io.Writer) error {
+func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 	printHistory := func(filePath string, limit int) error {
 		content, err := os.ReadFile(filePath)
 		if err != nil {
