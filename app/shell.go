@@ -357,10 +357,23 @@ func (s Shell) builtinHistory(args []string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-
 		defer f.Close()
 
 		if _, err := f.Write(content); err != nil {
+			return err
+		}
+
+		return nil
+	}
+
+	if len(args) >= 2 && args[0] == "-w" {
+		content, err := os.ReadFile(s.historyFile)
+		if err != nil {
+			return err
+		}
+
+		err = os.WriteFile(args[1], content, 0644)
+		if err != nil {
 			return err
 		}
 
