@@ -126,7 +126,7 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 
 		suggestions := make([][]rune, len(executableMatches))
 		for i, match := range executableMatches {
-			completion := match[len(lineStr):]
+			completion := match[len(lineStr):] + " "
 			suggestions[i] = []rune(completion)
 		}
 		return suggestions, len(lineStr)
