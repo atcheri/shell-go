@@ -402,8 +402,11 @@ func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 			return nil
 		}
 
-		if len(lines) > s.lastAppendedLine {
-			newLines := lines[s.lastAppendedLine:]
+		currentCommand := "history -a " + targetFile
+		allLines := append(lines, currentCommand)
+
+		if len(allLines) > s.lastAppendedLine {
+			newLines := allLines[s.lastAppendedLine:]
 			newContent := strings.Join(newLines, "\n") + "\n"
 
 			f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
@@ -417,7 +420,7 @@ func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 				return err
 			}
 
-			s.lastAppendedLine = len(lines)
+			s.lastAppendedLine = len(allLines)
 		}
 
 		return nil
