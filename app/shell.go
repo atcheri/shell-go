@@ -90,16 +90,16 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 		return builtinMatches, builtinLength
 	}
 
-	if hasBuiltinMatches && !hasExecutableMatches {
+	if hasBuiltinMatches {
 		if len(builtinMatches) == 1 {
-			completion := string(builtinMatches[0]) + " "
+			completion := string(builtinMatches[0])
 			return [][]rune{[]rune(completion)}, builtinLength
 		}
 
 		return builtinMatches, builtinLength
 	}
 
-	if !hasBuiltinMatches && hasExecutableMatches {
+	if hasExecutableMatches {
 		if len(executableMatches) == 1 {
 			completion := executableMatches[0][len(lineStr):] + " "
 			return [][]rune{[]rune(completion)}, len(lineStr)
