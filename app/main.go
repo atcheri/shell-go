@@ -9,11 +9,12 @@ import (
 )
 
 func main() {
-	shell := NewShell(os.Stdout)
+	historyFile := "/tmp/shell-go.history"
+	shell := NewShell(os.Stdout, historyFile)
 
 	rl, err := readline.NewEx(&readline.Config{
 		Prompt:       "$ ",
-		HistoryFile:  "/tmp/shell-go.history",
+		HistoryFile:  historyFile,
 		AutoComplete: shell.completer,
 	})
 	if err != nil {

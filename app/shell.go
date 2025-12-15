@@ -25,8 +25,9 @@ var (
 )
 
 type Shell struct {
-	completer readline.AutoCompleter
-	writer    io.Writer
+	completer   readline.AutoCompleter
+	writer      io.Writer
+	historyFile string
 }
 
 type ShellCompleter struct {
@@ -117,13 +118,14 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 	return nil, 0
 }
 
-func NewShell(writer io.Writer) *Shell {
+func NewShell(writer io.Writer, historyFile string) *Shell {
 	prefixCompleter := readline.NewPrefixCompleter(
 		readline.PcItem(echoCommand),
 		readline.PcItem(exitCommand),
 		readline.PcItem(typeCommand),
 		readline.PcItem(pwdCommand),
 		readline.PcItem(changeDirectoryCommand),
+		readline.PcItem(historyCommand),
 	)
 
 	executables := getExecutablesFromPath()
@@ -134,10 +136,13 @@ func NewShell(writer io.Writer) *Shell {
 		writer:          writer,
 	}
 
-	return &Shell{
-		completer: completer,
-		writer:    writer,
+	shell := &Shell{
+		completer:   completer,
+		writer:      writer,
+		historyFile: historyFile,
 	}
+
+	return shell
 }
 
 func (s Shell) HandlePipeline(commandLine string) {
@@ -285,35 +290,69 @@ func (s Shell) HandleCDCommand(cmd string) {
 	}
 }
 
+func (s Shell) builtinEcho(args []string, stdout io.Writer) error {
+	output := strings.Join(args, " ") + "\n"
+	fmt.Fprint(stdout, output)
+	return nil
+}
+
+func (s Shell) builtinType(args []string, stdout io.Writer) error {
+	if len(args) == 0 {
+		return fmt.Errorf("type: missing argument")
+	}
+	cmdType := args[0]
+	if s.IsShellBuiltinCommandType(cmdType) {
+		fmt.Fprintf(stdout, "%s is a shell builtin\n", cmdType)
+		return nil
+	}
+	path, err := s.findSystemCommandPath(cmdType)
+	if err == nil {
+		fmt.Fprintf(stdout, "%s is %s\n", cmdType, path)
+		return nil
+	}
+	fmt.Fprintf(stdout, "%s: not found\n", cmdType)
+	return nil
+}
+
+func (s Shell) builtinPwd(stdout io.Writer) error {
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, dir)
+	return nil
+}
+
+func (s Shell) builtinHistory(stdout io.Writer) error {
+	if s.historyFile == "" {
+		return nil
+	}
+
+	content, err := os.ReadFile(s.historyFile)
+	if err != nil {
+		return err
+	}
+
+	lines := strings.Split(strings.TrimSpace(string(content)), "\n")
+	for i, line := range lines {
+		if line != "" {
+			fmt.Fprintf(stdout, "%5d  %s\n", i+1, line)
+		}
+	}
+
+	return nil
+}
+
 func (s Shell) executeBuiltin(bin string, args []string, stdout io.Writer) error {
 	switch bin {
 	case echoCommand:
-		output := strings.Join(args, " ") + "\n"
-		fmt.Fprint(stdout, output)
-		return nil
+		return s.builtinEcho(args, stdout)
 	case typeCommand:
-		if len(args) == 0 {
-			return fmt.Errorf("type: missing argument")
-		}
-		cmdType := args[0]
-		if s.IsShellBuiltinCommandType(cmdType) {
-			fmt.Fprintf(stdout, "%s is a shell builtin\n", cmdType)
-			return nil
-		}
-		path, err := s.findSystemCommandPath(cmdType)
-		if err == nil {
-			fmt.Fprintf(stdout, "%s is %s\n", cmdType, path)
-			return nil
-		}
-		fmt.Fprintf(stdout, "%s: not found\n", cmdType)
-		return nil
+		return s.builtinType(args, stdout)
 	case pwdCommand:
-		dir, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-		fmt.Fprintln(stdout, dir)
-		return nil
+		return s.builtinPwd(stdout)
+	case historyCommand:
+		return s.builtinHistory(stdout)
 	default:
 		return fmt.Errorf("not a builtin command")
 	}
