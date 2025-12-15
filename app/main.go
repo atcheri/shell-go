@@ -12,6 +12,7 @@ func main() {
 	historyFile := os.Getenv("HISTFILE")
 	if historyFile == "" {
 		historyFile = "/tmp/.shell-go-history"
+		os.Remove(historyFile)
 	}
 
 	shell := NewShell(os.Stdout, historyFile)
