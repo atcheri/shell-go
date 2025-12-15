@@ -33,46 +33,6 @@ type ShellCompleter struct {
 	tabCount        int
 }
 
-func getExecutablesFromPath() []string {
-	var executables []string
-	seen := make(map[string]bool)
-
-	pathEnv := os.Getenv("PATH")
-	paths := strings.Split(pathEnv, string(os.PathListSeparator))
-
-	for _, dir := range paths {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-
-		for _, entry := range entries {
-			if entry.IsDir() {
-				continue
-			}
-
-			name := entry.Name()
-			if seen[name] {
-				continue
-			}
-
-			// Check if file is executable
-			fullPath := dir + "/" + name
-			info, err := os.Stat(fullPath)
-			if err != nil {
-				continue
-			}
-
-			if info.Mode().Perm()&0111 != 0 {
-				executables = append(executables, name)
-				seen[name] = true
-			}
-		}
-	}
-
-	return executables
-}
-
 func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
 	lineStr := string(line[:pos])
 
@@ -244,19 +204,57 @@ func (s Shell) HandleCDCommand(cmd string) {
 	}
 }
 
-func (s Shell) findSystemCommandPath(bin string) (string, error) {
-	paths := os.Getenv("PATH")
-	for _, path := range strings.Split(paths, string(os.PathListSeparator)) {
-		file := path + "/" + bin
-		info, err := os.Stat(file)
-		if err == nil {
-			if info.Mode().Perm()&0111 == 0 {
+func isExecutable(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	return info.Mode().Perm()&0111 != 0
+}
+
+func getExecutablesFromPath() []string {
+	var executables []string
+	seen := make(map[string]bool)
+
+	pathEnv := os.Getenv("PATH")
+	paths := strings.Split(pathEnv, string(os.PathListSeparator))
+
+	for _, dir := range paths {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+
+		for _, entry := range entries {
+			if entry.IsDir() {
 				continue
 			}
 
-			return file, nil
-		}
+			name := entry.Name()
+			if seen[name] {
+				continue
+			}
 
+			fullPath := dir + "/" + name
+			if isExecutable(fullPath) {
+				executables = append(executables, name)
+				seen[name] = true
+			}
+		}
+	}
+
+	return executables
+}
+
+func (s Shell) findSystemCommandPath(bin string) (string, error) {
+	pathEnv := os.Getenv("PATH")
+	paths := strings.Split(pathEnv, string(os.PathListSeparator))
+
+	for _, dir := range paths {
+		fullPath := dir + "/" + bin
+		if isExecutable(fullPath) {
+			return fullPath, nil
+		}
 	}
 
 	return "", fmt.Errorf("coult not find the command %s", bin)
