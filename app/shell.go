@@ -24,6 +24,7 @@ var (
 
 type Shell struct {
 	completer readline.AutoCompleter
+	writer    io.Writer
 }
 
 type ShellCompleter struct {
@@ -31,6 +32,7 @@ type ShellCompleter struct {
 	executables     []string
 	lastLine        string
 	tabCount        int
+	writer          io.Writer
 }
 
 func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
@@ -56,7 +58,7 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 	hasExecutableMatches := len(executableMatches) > 0
 
 	if !hasBuiltinMatches && !hasExecutableMatches {
-		fmt.Print("\x07")
+		fmt.Fprintf(b.writer, "\x07")
 		return nil, 0
 	}
 
@@ -67,7 +69,7 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 		}
 
 		if b.tabCount == 1 {
-			fmt.Print("\x07")
+			fmt.Fprintf(b.writer, "\x07")
 			return nil, 0
 		}
 
@@ -81,21 +83,21 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 		}
 
 		if b.tabCount == 1 {
-			fmt.Print("\x07")
+			fmt.Fprintf(b.writer, "\x07")
 			return nil, 0
 		}
 
 		sort.Strings(executableMatches)
-		fmt.Println()
-		fmt.Println(strings.Join(executableMatches, "  "))
-		fmt.Print("$ " + lineStr)
+		fmt.Fprintln(b.writer)
+		fmt.Fprintln(b.writer, strings.Join(executableMatches, "  "))
+		fmt.Fprint(b.writer, "$ "+lineStr)
 		return nil, 0
 	}
 
 	return nil, 0
 }
 
-func NewShell() *Shell {
+func NewShell(writer io.Writer) *Shell {
 	prefixCompleter := readline.NewPrefixCompleter(
 		readline.PcItem(echoCommand),
 		readline.PcItem(exitCommand),
@@ -109,10 +111,12 @@ func NewShell() *Shell {
 	completer := &ShellCompleter{
 		prefixCompleter: prefixCompleter,
 		executables:     executables,
+		writer:          writer,
 	}
 
 	return &Shell{
 		completer: completer,
+		writer:    writer,
 	}
 }
 
@@ -132,17 +136,17 @@ func (s Shell) HandleEchoCommand(cmd string) {
 func (s Shell) HandleTypeCommand(cmd string) {
 	cmdType := strings.ReplaceAll(cmd, "type ", "")
 	if s.IsShellBuiltinCommandType(cmdType) {
-		fmt.Printf("%s is a shell builtin\n", cmdType)
+		fmt.Fprintf(s.writer, "%s is a shell builtin\n", cmdType)
 		return
 	}
 
 	path, err := s.findSystemCommandPath(cmdType)
 	if err == nil {
-		fmt.Printf("%s is %s\n", cmdType, path)
+		fmt.Fprintf(s.writer, "%s is %s\n", cmdType, path)
 		return
 	}
 
-	fmt.Printf("%s: not found\n", cmdType)
+	fmt.Fprintf(s.writer, "%s: not found\n", cmdType)
 }
 
 func (s Shell) HandlePwdCommand() {
@@ -151,12 +155,12 @@ func (s Shell) HandlePwdCommand() {
 		log.Fatalf("failed to get current working directory: %v", err)
 		return
 	}
-	fmt.Println(dir)
+	fmt.Fprintln(s.writer, dir)
 }
 
 func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 	if _, err := s.findSystemCommandPath(bin); err != nil {
-		fmt.Printf("%s: command not found\n", bin)
+		fmt.Fprintf(s.writer, "%s: command not found\n", bin)
 		return
 	}
 
@@ -188,12 +192,12 @@ func (s Shell) HandleCDCommand(cmd string) {
 
 	info, err := os.Stat(path)
 	if err != nil {
-		fmt.Printf("cd: %s: No such file or directory\n", path)
+		fmt.Fprintf(s.writer, "cd: %s: No such file or directory\n", path)
 		return
 	}
 
 	if !info.IsDir() {
-		fmt.Printf("cd: %s: Not a directory\n", path)
+		fmt.Fprintf(s.writer, "cd: %s: Not a directory\n", path)
 		return
 	}
 

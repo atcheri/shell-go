@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	shell := NewShell()
+	shell := NewShell(os.Stdout)
 
 	rl, err := readline.NewEx(&readline.Config{
 		Prompt:       "$ ",
