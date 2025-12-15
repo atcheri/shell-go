@@ -12,6 +12,10 @@ func main() {
 	historyFile := "/tmp/shell-go.history"
 	shell := NewShell(os.Stdout, historyFile)
 
+	defer func() {
+		os.Remove(historyFile)
+	}()
+
 	rl, err := readline.NewEx(&readline.Config{
 		Prompt:       "$ ",
 		HistoryFile:  historyFile,
