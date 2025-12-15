@@ -26,9 +26,10 @@ var (
 )
 
 type Shell struct {
-	completer   readline.AutoCompleter
-	writer      io.Writer
-	historyFile string
+	completer        readline.AutoCompleter
+	writer           io.Writer
+	historyFile      string
+	lastAppendedLine int
 }
 
 type ShellCompleter struct {
@@ -396,20 +397,27 @@ func (s Shell) builtinHistory(args []string, stdout io.Writer) error {
 			return err
 		}
 
-		f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-
-		_, err = f.Write(currentContent)
-		if err != nil {
-			return err
+		lines := strings.Split(strings.TrimSpace(string(currentContent)), "\n")
+		if len(strings.TrimSpace(string(currentContent))) == 0 {
+			return nil
 		}
 
-		err = os.WriteFile(s.historyFile, []byte{}, 0644)
-		if err != nil {
-			return err
+		if len(lines) > s.lastAppendedLine {
+			newLines := lines[s.lastAppendedLine:]
+			newContent := strings.Join(newLines, "\n") + "\n"
+
+			f, err := os.OpenFile(targetFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+
+			_, err = f.WriteString(newContent)
+			if err != nil {
+				return err
+			}
+
+			s.lastAppendedLine = len(lines)
 		}
 
 		return nil
@@ -518,27 +526,23 @@ func (s Shell) parseCommandArgs(input string) []string {
 	for i := 0; i < len(runes); i++ {
 		char := runes[i]
 
-		// Handle backslash escaping
 		if char == '\\' {
 			if !inQuote {
-				// Outside quotes: backslash escapes any character
 				if i+1 < len(runes) {
 					i++
 					current.WriteRune(runes[i])
 				}
 				continue
 			} else if quoteChar == '"' {
-				// Inside double quotes: backslash only escapes specific characters
 				if i+1 < len(runes) {
 					nextChar := runes[i+1]
-					// Only escape: " \ $ ` and newline
 					if nextChar == '"' || nextChar == '\\' || nextChar == '$' || nextChar == '`' || nextChar == '\n' {
 						i++
 						current.WriteRune(nextChar)
 						continue
 					}
 				}
-				// For other characters, treat backslash literally
+
 				current.WriteRune(char)
 				continue
 			}
