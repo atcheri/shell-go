@@ -141,10 +141,25 @@ func NewShell(writer io.Writer, historyFile string) *Shell {
 		writer:          writer,
 	}
 
+	var sessionCommands []string
+	if historyFile != "" {
+		content, err := os.ReadFile(historyFile)
+		if err == nil {
+			lines := strings.Split(strings.TrimSpace(string(content)), "\n")
+			for _, line := range lines {
+				if line != "" {
+					sessionCommands = append(sessionCommands, line)
+				}
+			}
+		}
+	}
+
 	shell := &Shell{
-		completer:   completer,
-		writer:      writer,
-		historyFile: historyFile,
+		completer:           completer,
+		writer:              writer,
+		historyFile:         historyFile,
+		sessionCommands:     sessionCommands,
+		sessionCommandCount: len(sessionCommands),
 	}
 
 	return shell
