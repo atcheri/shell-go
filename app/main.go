@@ -33,19 +33,15 @@ func main() {
 			continue
 		}
 
-		switch {
-		case command == exitCommand:
+		if command == exitCommand {
 			os.Exit(0)
-		case strings.HasPrefix(command, typeCommand):
-			shell.HandleTypeCommand(command)
-		case strings.HasPrefix(command, echoCommand):
-			shell.HandleEchoCommand(command)
-		case strings.HasPrefix(command, pwdCommand):
-			shell.HandlePwdCommand()
-		case strings.HasPrefix(command, changeDirectoryCommand):
-			shell.HandleCDCommand(command)
-		default:
-			shell.HandlePipeline(command)
 		}
+
+		if strings.HasPrefix(command, changeDirectoryCommand) {
+			shell.HandleCDCommand(command)
+			continue
+		}
+
+		shell.HandlePipeline(command)
 	}
 }

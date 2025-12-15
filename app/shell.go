@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/chzyer/readline"
 )
@@ -33,6 +34,17 @@ type ShellCompleter struct {
 	lastLine        string
 	tabCount        int
 	writer          io.Writer
+}
+
+type pipelineCommand struct {
+	isBuiltin    bool
+	bin          string
+	args         []string
+	cmd          *exec.Cmd
+	stdin        io.Reader
+	stdout       io.Writer
+	stderr       io.Writer
+	outputWriter io.Writer
 }
 
 func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
@@ -127,56 +139,17 @@ func NewShell(writer io.Writer) *Shell {
 	}
 }
 
-func (s Shell) HandleEchoCommand(cmd string) {
-	args := s.ParseCommandArgs(cmd)
-	if len(args) > 0 && args[0] == "echo" {
-		args = args[1:]
-	}
-
-	echoArgs, outputWriter, _, cleanup := s.extractRedirections(args)
-	defer cleanup()
-
-	output := strings.Join(echoArgs, " ") + "\n"
-	fmt.Fprint(outputWriter, output)
-}
-
-func (s Shell) HandleTypeCommand(cmd string) {
-	cmdType := strings.ReplaceAll(cmd, "type ", "")
-	if s.IsShellBuiltinCommandType(cmdType) {
-		fmt.Fprintf(s.writer, "%s is a shell builtin\n", cmdType)
-		return
-	}
-
-	path, err := s.findSystemCommandPath(cmdType)
-	if err == nil {
-		fmt.Fprintf(s.writer, "%s is %s\n", cmdType, path)
-		return
-	}
-
-	fmt.Fprintf(s.writer, "%s: not found\n", cmdType)
-}
-
-func (s Shell) HandlePwdCommand() {
-	dir, err := os.Getwd()
-	if err != nil {
-		log.Fatalf("failed to get current working directory: %v", err)
-		return
-	}
-	fmt.Fprintln(s.writer, dir)
-}
-
 func (s Shell) HandlePipeline(commandLine string) {
 	commands := strings.Split(commandLine, "|")
 	for i := range commands {
 		commands[i] = strings.TrimSpace(commands[i])
 	}
 
-	var cmds []*exec.Cmd
-	var outputWriters []io.Writer
+	var pipelineCmds []pipelineCommand
 	var cleanups []func()
 
 	for _, cmdStr := range commands {
-		splits := s.ParseCommandArgs(cmdStr)
+		splits := s.parseCommandArgs(cmdStr)
 		if len(splits) == 0 {
 			continue
 		}
@@ -184,22 +157,37 @@ func (s Shell) HandlePipeline(commandLine string) {
 		bin := splits[0]
 		args := splits[1:]
 
-		if _, err := s.findSystemCommandPath(bin); err != nil {
-			fmt.Fprintf(s.writer, "%s: command not found\n", bin)
-			return
+		isBuiltin := s.IsShellBuiltinCommandType(bin)
+
+		if !isBuiltin {
+			if _, err := s.findSystemCommandPath(bin); err != nil {
+				fmt.Fprintf(s.writer, "%s: command not found\n", bin)
+				return
+			}
 		}
 
 		cmdArgs, outputWriter, errorWriter, cleanup := s.extractRedirections(args)
 		cleanups = append(cleanups, cleanup)
-		outputWriters = append(outputWriters, outputWriter)
 
-		cmd := exec.Command(bin, cmdArgs...)
-		if errors.Is(cmd.Err, exec.ErrDot) {
-			cmd.Err = nil
+		pCmd := pipelineCommand{
+			isBuiltin:    isBuiltin,
+			bin:          bin,
+			args:         cmdArgs,
+			stderr:       errorWriter,
+			outputWriter: outputWriter,
 		}
 
-		cmd.Stderr = errorWriter
-		cmds = append(cmds, cmd)
+		if !isBuiltin {
+			cmd := exec.Command(bin, cmdArgs...)
+			if errors.Is(cmd.Err, exec.ErrDot) {
+				cmd.Err = nil
+			}
+
+			cmd.Stderr = errorWriter
+			pCmd.cmd = cmd
+		}
+
+		pipelineCmds = append(pipelineCmds, pCmd)
 	}
 
 	defer func() {
@@ -208,60 +196,62 @@ func (s Shell) HandlePipeline(commandLine string) {
 		}
 	}()
 
-	lastIdx := len(cmds) - 1
+	lastIdx := len(pipelineCmds) - 1
+
 	for i := range lastIdx {
 		pr, pw := io.Pipe()
-		cmds[i].Stdout = pw
-		cmds[i+1].Stdin = pr
+		pipelineCmds[i].stdout = pw
+		pipelineCmds[i+1].stdin = pr
 	}
 
-	if outputWriters[lastIdx] != os.Stdout {
-		cmds[lastIdx].Stdout = outputWriters[lastIdx]
+	if pipelineCmds[lastIdx].outputWriter != os.Stdout {
+		pipelineCmds[lastIdx].stdout = pipelineCmds[lastIdx].outputWriter
 	} else {
-		cmds[lastIdx].Stdout = s.writer
+		pipelineCmds[lastIdx].stdout = s.writer
 	}
 
-	if cmds[lastIdx].Stderr == nil {
-		cmds[lastIdx].Stderr = os.Stderr
-	}
+	var wg sync.WaitGroup
 
-	for _, cmd := range cmds {
-		if err := cmd.Start(); err != nil {
-			fmt.Fprintf(s.writer, "failed to start command: %v\n", err)
-			return
+	for i, pCmd := range pipelineCmds {
+		if pCmd.isBuiltin {
+			stdin := pCmd.stdin
+			if stdin == nil {
+				stdin = os.Stdin
+			}
+			wg.Add(1)
+			go func(idx int, stdinReader io.Reader) {
+				defer wg.Done()
+				s.executeBuiltin(pipelineCmds[idx].bin, pipelineCmds[idx].args, pipelineCmds[idx].stdout)
+				if pw, ok := pipelineCmds[idx].stdout.(*io.PipeWriter); ok {
+					pw.Close()
+				}
+			}(i, stdin)
+		} else {
+			pCmd.cmd.Stdin = pCmd.stdin
+			pCmd.cmd.Stdout = pCmd.stdout
+			if err := pCmd.cmd.Start(); err != nil {
+				fmt.Fprintf(s.writer, "failed to start command: %v\n", err)
+				return
+			}
 		}
 	}
 
 	for i := range lastIdx {
-		go func(cmd *exec.Cmd) {
-			cmd.Wait()
-			if pw, ok := cmd.Stdout.(*io.PipeWriter); ok {
-				pw.Close()
-			}
-		}(cmds[i])
+		if !pipelineCmds[i].isBuiltin {
+			go func(idx int) {
+				pipelineCmds[idx].cmd.Wait()
+				if pw, ok := pipelineCmds[idx].cmd.Stdout.(*io.PipeWriter); ok {
+					pw.Close()
+				}
+			}(i)
+		}
 	}
 
-	_ = cmds[lastIdx].Wait()
-}
-
-func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
-	if _, err := s.findSystemCommandPath(bin); err != nil {
-		fmt.Fprintf(s.writer, "%s: command not found\n", bin)
-		return
+	if !pipelineCmds[lastIdx].isBuiltin {
+		_ = pipelineCmds[lastIdx].cmd.Wait()
 	}
 
-	cmdArgs, outputWriter, errorWriter, cleanup := s.extractRedirections(args)
-	defer cleanup()
-
-	cmd := exec.Command(bin, cmdArgs...)
-	if errors.Is(cmd.Err, exec.ErrDot) {
-		cmd.Err = nil
-	}
-
-	cmd.Stdout = outputWriter
-	cmd.Stderr = errorWriter
-
-	_ = cmd.Run()
+	wg.Wait()
 }
 
 func (s Shell) HandleCDCommand(cmd string) {
@@ -291,6 +281,40 @@ func (s Shell) HandleCDCommand(cmd string) {
 	if err != nil {
 		log.Fatalf("failed to change directory: %v", err)
 		return
+	}
+}
+
+func (s Shell) executeBuiltin(bin string, args []string, stdout io.Writer) error {
+	switch bin {
+	case echoCommand:
+		output := strings.Join(args, " ") + "\n"
+		fmt.Fprint(stdout, output)
+		return nil
+	case typeCommand:
+		if len(args) == 0 {
+			return fmt.Errorf("type: missing argument")
+		}
+		cmdType := args[0]
+		if s.IsShellBuiltinCommandType(cmdType) {
+			fmt.Fprintf(stdout, "%s is a shell builtin\n", cmdType)
+			return nil
+		}
+		path, err := s.findSystemCommandPath(cmdType)
+		if err == nil {
+			fmt.Fprintf(stdout, "%s is %s\n", cmdType, path)
+			return nil
+		}
+		fmt.Fprintf(stdout, "%s: not found\n", cmdType)
+		return nil
+	case pwdCommand:
+		dir, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, dir)
+		return nil
+	default:
+		return fmt.Errorf("not a builtin command")
 	}
 }
 
@@ -360,7 +384,7 @@ func (s Shell) IsShellBuiltinCommandType(cmdType string) bool {
 	return false
 }
 
-func (s Shell) ParseCommandArgs(input string) []string {
+func (s Shell) parseCommandArgs(input string) []string {
 	var args []string
 	var current strings.Builder
 	inQuote := false
