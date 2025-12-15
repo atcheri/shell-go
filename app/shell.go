@@ -28,6 +28,8 @@ type Shell struct {
 type ShellCompleter struct {
 	prefixCompleter *readline.PrefixCompleter
 	executables     []string
+	lastLine        string
+	tabCount        int
 }
 
 func getExecutablesFromPath() []string {
@@ -73,6 +75,13 @@ func getExecutablesFromPath() []string {
 func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
 	lineStr := string(line[:pos])
 
+	if lineStr != b.lastLine {
+		b.lastLine = lineStr
+		b.tabCount = 1
+	} else {
+		b.tabCount++
+	}
+
 	builtinMatches, builtinLength := b.prefixCompleter.Do(line, pos)
 
 	var executableMatches []string
@@ -96,6 +105,11 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 			return [][]rune{[]rune(completion)}, builtinLength
 		}
 
+		if b.tabCount == 1 {
+			fmt.Print("\x07")
+			return nil, 0
+		}
+
 		return builtinMatches, builtinLength
 	}
 
@@ -103,6 +117,11 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 		if len(executableMatches) == 1 {
 			completion := executableMatches[0][len(lineStr):] + " "
 			return [][]rune{[]rune(completion)}, len(lineStr)
+		}
+
+		if b.tabCount == 1 {
+			fmt.Print("\x07")
+			return nil, 0
 		}
 
 		suggestions := make([][]rune, len(executableMatches))
