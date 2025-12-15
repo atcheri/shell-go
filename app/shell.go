@@ -165,6 +165,64 @@ func (s Shell) HandlePwdCommand() {
 	fmt.Fprintln(s.writer, dir)
 }
 
+func (s Shell) HandlePipeline(commandLine string) {
+	commands := strings.Split(commandLine, "|")
+	for i := range commands {
+		commands[i] = strings.TrimSpace(commands[i])
+	}
+
+	var cmds []*exec.Cmd
+	for _, cmdStr := range commands {
+		splits := s.ParseCommandArgs(cmdStr)
+		if len(splits) == 0 {
+			continue
+		}
+
+		bin := splits[0]
+		args := splits[1:]
+
+		if _, err := s.findSystemCommandPath(bin); err != nil {
+			fmt.Fprintf(s.writer, "%s: command not found\n", bin)
+			return
+		}
+
+		cmd := exec.Command(bin, args...)
+		if errors.Is(cmd.Err, exec.ErrDot) {
+			cmd.Err = nil
+		}
+
+		cmds = append(cmds, cmd)
+	}
+
+	lastIdx := len(cmds) - 1
+	for i := 0; i < lastIdx; i++ {
+		pr, pw := io.Pipe()
+		cmds[i].Stdout = pw
+		cmds[i+1].Stdin = pr
+	}
+
+	cmds[lastIdx].Stdout = s.writer
+	cmds[lastIdx].Stderr = os.Stderr
+
+	for _, cmd := range cmds {
+		if err := cmd.Start(); err != nil {
+			fmt.Fprintf(s.writer, "failed to start command: %v\n", err)
+			return
+		}
+	}
+
+	for i := 0; i < lastIdx; i++ {
+		go func(cmd *exec.Cmd) {
+			cmd.Wait()
+			if pw, ok := cmd.Stdout.(*io.PipeWriter); ok {
+				pw.Close()
+			}
+		}(cmds[i])
+	}
+
+	_ = cmds[lastIdx].Wait()
+}
+
 func (s Shell) HandleExecuteWithArgs(bin string, args ...string) {
 	if _, err := s.findSystemCommandPath(bin); err != nil {
 		fmt.Fprintf(s.writer, "%s: command not found\n", bin)

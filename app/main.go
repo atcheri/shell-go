@@ -34,7 +34,7 @@ func main() {
 		}
 
 		switch {
-		case command == "exit":
+		case command == exitCommand:
 			os.Exit(0)
 		case strings.HasPrefix(command, typeCommand):
 			shell.HandleTypeCommand(command)
@@ -45,13 +45,7 @@ func main() {
 		case strings.HasPrefix(command, changeDirectoryCommand):
 			shell.HandleCDCommand(command)
 		default:
-			splits := shell.ParseCommandArgs(command)
-			if len(splits) == 0 {
-				continue
-			}
-			bin := splits[0]
-			args := splits[1:]
-			shell.HandleExecuteWithArgs(bin, args...)
+			shell.HandlePipeline(command)
 		}
 	}
 }
