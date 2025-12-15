@@ -82,6 +82,13 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 			return [][]rune{[]rune(completion)}, len(lineStr)
 		}
 
+		lcp := longestCommonPrefix(executableMatches)
+
+		if len(lcp) > len(lineStr) {
+			completion := lcp[len(lineStr):]
+			return [][]rune{[]rune(completion)}, len(lineStr)
+		}
+
 		if b.tabCount == 1 {
 			fmt.Fprintf(b.writer, "\x07")
 			return nil, 0
