@@ -10,11 +10,10 @@ import (
 
 func main() {
 	historyFile := "/tmp/shell-go.history"
-	shell := NewShell(os.Stdout, historyFile)
+	// Clear history file at startup to ensure clean state
+	os.Remove(historyFile)
 
-	defer func() {
-		os.Remove(historyFile)
-	}()
+	shell := NewShell(os.Stdout, historyFile)
 
 	rl, err := readline.NewEx(&readline.Config{
 		Prompt:       "$ ",
