@@ -323,7 +323,7 @@ func (s Shell) builtinPwd(stdout io.Writer) error {
 	return nil
 }
 
-func (s Shell) builtinHistory(stdout io.Writer) error {
+func (s Shell) builtinHistory(args []string, stdout io.Writer) error {
 	if s.historyFile == "" {
 		return nil
 	}
@@ -334,7 +334,19 @@ func (s Shell) builtinHistory(stdout io.Writer) error {
 	}
 
 	lines := strings.Split(strings.TrimSpace(string(content)), "\n")
-	for i, line := range lines {
+
+	var limit int
+	if len(args) > 0 {
+		fmt.Sscanf(args[0], "%d", &limit)
+	}
+
+	startIdx := 0
+	if limit > 0 && limit < len(lines) {
+		startIdx = len(lines) - limit
+	}
+
+	for i := startIdx; i < len(lines); i++ {
+		line := lines[i]
 		if line != "" {
 			fmt.Fprintf(stdout, "%5d  %s\n", i+1, line)
 		}
@@ -352,7 +364,7 @@ func (s Shell) executeBuiltin(bin string, args []string, stdout io.Writer) error
 	case pwdCommand:
 		return s.builtinPwd(stdout)
 	case historyCommand:
-		return s.builtinHistory(stdout)
+		return s.builtinHistory(args, stdout)
 	default:
 		return fmt.Errorf("not a builtin command")
 	}
