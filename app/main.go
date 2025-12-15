@@ -9,9 +9,7 @@ import (
 )
 
 func main() {
-	historyFile := "/tmp/shell-go.history"
-	// Clear history file at startup to ensure clean state
-	os.Remove(historyFile)
+	historyFile := os.Getenv("HISTFILE")
 
 	shell := NewShell(os.Stdout, historyFile)
 
