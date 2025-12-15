@@ -172,6 +172,9 @@ func (s Shell) HandlePipeline(commandLine string) {
 	}
 
 	var cmds []*exec.Cmd
+	var outputWriters []io.Writer
+	var cleanups []func()
+
 	for _, cmdStr := range commands {
 		splits := s.ParseCommandArgs(cmdStr)
 		if len(splits) == 0 {
@@ -186,23 +189,41 @@ func (s Shell) HandlePipeline(commandLine string) {
 			return
 		}
 
-		cmd := exec.Command(bin, args...)
+		cmdArgs, outputWriter, errorWriter, cleanup := s.extractRedirections(args)
+		cleanups = append(cleanups, cleanup)
+		outputWriters = append(outputWriters, outputWriter)
+
+		cmd := exec.Command(bin, cmdArgs...)
 		if errors.Is(cmd.Err, exec.ErrDot) {
 			cmd.Err = nil
 		}
 
+		cmd.Stderr = errorWriter
 		cmds = append(cmds, cmd)
 	}
 
+	defer func() {
+		for _, cleanup := range cleanups {
+			cleanup()
+		}
+	}()
+
 	lastIdx := len(cmds) - 1
-	for i := 0; i < lastIdx; i++ {
+	for i := range lastIdx {
 		pr, pw := io.Pipe()
 		cmds[i].Stdout = pw
 		cmds[i+1].Stdin = pr
 	}
 
-	cmds[lastIdx].Stdout = s.writer
-	cmds[lastIdx].Stderr = os.Stderr
+	if outputWriters[lastIdx] != os.Stdout {
+		cmds[lastIdx].Stdout = outputWriters[lastIdx]
+	} else {
+		cmds[lastIdx].Stdout = s.writer
+	}
+
+	if cmds[lastIdx].Stderr == nil {
+		cmds[lastIdx].Stderr = os.Stderr
+	}
 
 	for _, cmd := range cmds {
 		if err := cmd.Start(); err != nil {
@@ -211,7 +232,7 @@ func (s Shell) HandlePipeline(commandLine string) {
 		}
 	}
 
-	for i := 0; i < lastIdx; i++ {
+	for i := range lastIdx {
 		go func(cmd *exec.Cmd) {
 			cmd.Wait()
 			if pw, ok := cmd.Stdout.(*io.PipeWriter); ok {
