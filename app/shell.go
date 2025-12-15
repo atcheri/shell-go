@@ -435,7 +435,7 @@ func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 	return printHistory(s.historyFile, limit)
 }
 
-func (s Shell) executeBuiltin(bin string, args []string, stdout io.Writer) error {
+func (s *Shell) executeBuiltin(bin string, args []string, stdout io.Writer) error {
 	switch bin {
 	case echoCommand:
 		return s.builtinEcho(args, stdout)
