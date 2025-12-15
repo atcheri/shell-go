@@ -126,12 +126,10 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 		}
 
 		sort.Strings(executableMatches)
-		suggestions := make([][]rune, len(executableMatches))
-		for i, match := range executableMatches {
-			completion := match[len(lineStr):] + " "
-			suggestions[i] = []rune(completion)
-		}
-		return suggestions, len(lineStr)
+		fmt.Println()
+		fmt.Println(strings.Join(executableMatches, "  "))
+		fmt.Print("$ " + lineStr)
+		return nil, 0
 	}
 
 	return nil, 0
