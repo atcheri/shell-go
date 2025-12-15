@@ -348,12 +348,23 @@ func (s Shell) builtinHistory(args []string, stdout io.Writer) error {
 	}
 
 	if len(args) >= 2 && args[0] == "-r" {
-		_, err := os.ReadFile(args[1])
+		content, err := os.ReadFile(args[1])
 		if err != nil {
 			return err
 		}
 
-		s.historyFile = args[1]
+		f, err := os.OpenFile(s.historyFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err != nil {
+			return err
+		}
+
+		defer f.Close()
+
+		if _, err := f.Write(content); err != nil {
+			return err
+		}
+
+		return nil
 	}
 
 	if s.historyFile == "" {
