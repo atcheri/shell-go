@@ -387,6 +387,14 @@ func (s *Shell) builtinHistory(args []string, stdout io.Writer) error {
 			return err
 		}
 
+		lines := strings.Split(strings.TrimSpace(string(content)), "\n")
+		for _, line := range lines {
+			if line != "" {
+				s.sessionCommands = append(s.sessionCommands, line)
+				s.sessionCommandCount++
+			}
+		}
+
 		return nil
 	}
 
