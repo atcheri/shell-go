@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 
 	"github.com/chzyer/readline"
@@ -124,6 +125,7 @@ func (b *ShellCompleter) Do(line []rune, pos int) (newLine [][]rune, length int)
 			return nil, 0
 		}
 
+		sort.Strings(executableMatches)
 		suggestions := make([][]rune, len(executableMatches))
 		for i, match := range executableMatches {
 			completion := match[len(lineStr):] + " "
