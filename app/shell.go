@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -382,6 +383,13 @@ func (s Shell) builtinHistory(args []string, stdout io.Writer) error {
 
 	if len(args) >= 2 && args[0] == "-a" {
 		targetFile := args[1]
+
+		targetAbs, _ := filepath.Abs(targetFile)
+		historyAbs, _ := filepath.Abs(s.historyFile)
+
+		if targetAbs == historyAbs {
+			return nil
+		}
 
 		currentContent, err := os.ReadFile(s.historyFile)
 		if err != nil {
